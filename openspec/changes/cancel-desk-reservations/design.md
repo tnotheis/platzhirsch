@@ -13,7 +13,8 @@ Die Tagesansicht kennt bisher nur freie und belegte Tische. PostgreSQL speichert
 ## Decisions
 
 - Eine versionierte Migration ergänzt eine eindeutige, unveränderliche Buchungs-ID und vergibt sie auch für Bestandsbuchungen. Die bestehende Eindeutigkeit von Tisch und Datum bleibt erhalten. Tisch, Datum und Besitzer allein reichen nicht aus, da dieselbe Person erneut buchen kann.
-- Die Verfügbarkeitsabfrage liefert die Buchungs-ID nur für eigene Einträge und keine fremden Besitzerinformationen. Die Tagesansicht nutzt ein eigenes Storno-Formular ohne Verschachtelung im Reservierungsformular. Nach erfolgreicher Server Action wird die Tagesansicht für dasselbe Datum aktualisiert.
+- Die Verfügbarkeitsabfrage liefert die Buchungs-ID nur für eigene Einträge und keine fremden Besitzerinformationen. Jede Platzzeile enthält die passende Aktion ohne vorgelagerte Radio-Auswahl oder separate Storno-Liste. Zeilenformulare verwenden die bestehenden Server Actions ohne Formularverschachtelung. Nach erfolgreicher Server Action wird dasselbe Datum mit aktualisiertem Zeilenstatus angezeigt.
+- Ein fremd belegter Platz zeigt „Reservieren“ ausgegraut und nicht auslösbar. Ein fokussierbarer Tooltip-Auslöser hält die Begründung auch per Tastatur erreichbar. Eigene vergangene Reservierungen bleiben als solche erkennbar, bieten aber keine Aktion.
 - Die Server Action ermittelt die Person über die bestehende Sitzung. Die Buchungslogik prüft Buchungs-ID, Besitzer, Standort und Buchungsdatum gegen das aktuelle Standortdatum in einer atomaren Löschanweisung. Kein separater Lese- und Löschschritt. Ein Treffer wird erst nach erfolgreichem Löschen bestätigt; bei keinem Treffer folgt eine neutrale Rückmeldung ohne Auskunft über fremde Reservierungen.
 - Die Reservierung wird gelöscht statt als storniert markiert. Damit genügt die bestehende Eindeutigkeitsregel weiterhin, ohne dass Verfügbarkeitsabfragen und Konfliktprüfung einen zusätzlichen Status berücksichtigen müssen.
 

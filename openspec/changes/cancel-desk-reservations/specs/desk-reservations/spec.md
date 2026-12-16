@@ -27,3 +27,27 @@ Das System SHALL eigene Reservierungen in der Tagesansicht kennzeichnen. Nur die
 - **GIVEN** die ursprünglich angezeigte Reservierung wurde bereits storniert
 - **WHEN** eine weitere Storno-Anfrage für diese Reservierung eingeht
 - **THEN** das System meldet bei gültiger Sitzung, dass diese Reservierung nicht mehr storniert werden kann, und lässt eine inzwischen neu angelegte Reservierung desselben Tisches und Datums unverändert, auch bei derselben buchenden Person
+
+### Requirement: Reservierungsaktion direkt in der Platzzeile anbieten
+
+Das System SHALL die zum Buchungsstatus passende Aktion direkt in der Platzzeile anzeigen. Der Tooltip zu einem fremd belegten Platz muss per Maus und Tastatur erreichbar sein und darf keine Angaben zur buchenden Person enthalten.
+
+#### Scenario: Freien Platz direkt reservieren
+
+- **GIVEN** der Platz ist am gewählten Datum frei
+- **WHEN** die angemeldete Person die Platzzeile betrachtet
+- **THEN** sie kann über „Reservieren“ direkt buchen, ohne den Platz vorher auszuwählen
+
+#### Scenario: Eigene Reservierung direkt stornieren
+
+- **GIVEN** die eigene Reservierung ist noch stornierbar
+- **WHEN** die angemeldete Person die Platzzeile betrachtet
+- **THEN** sie sieht „Stornieren“ statt „Reservieren“ und kann direkt stornieren
+- **AND** nach erfolgreichem Storno zeigt die Zeile am selben Datum wieder „Reservieren“
+
+#### Scenario: Fremd belegten Platz erkennen
+
+- **GIVEN** eine andere Person hat den Platz am gewählten Datum reserviert
+- **WHEN** die angemeldete Person die Platzzeile betrachtet
+- **THEN** „Reservieren“ bleibt sichtbar, ist ausgegraut und kann nicht ausgelöst werden
+- **AND** beim Überfahren mit der Maus oder beim Tastaturfokus erscheint der Tooltip „Dieser Platz ist bereits reserviert.“
