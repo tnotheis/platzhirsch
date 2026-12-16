@@ -3,7 +3,7 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import { reserve } from '../lib/booking';
+import { cancelReservation, reserve } from '../lib/booking';
 import { identify, sessionCookie, sessionLifetime, signIn } from '../lib/identity';
 
 export type Feedback = { message: string; error: boolean } | null;
@@ -43,6 +43,26 @@ export async function book(_: Feedback, data: FormData): Promise<Feedback> {
   } catch (error) {
     console.error('Reservierung konnte nicht bestätigt werden.', error);
     return { message: 'Reservierung konnte nicht bestätigt werden. Prüfe die Verfügbarkeit erneut.', error: true };
+  }
+}
+
+export async function cancelBooking(_: Feedback, data: FormData): Promise<Feedback> {
+  const person = identify((await cookies()).get(sessionCookie)?.value);
+  try {
+    const result = await cancelReservation(person, data.get('reservation'));
+    switch (result.status) {
+      case 'cancelled':
+        revalidatePath('/');
+        return { message: `Die Reservierung für Tisch ${result.code} am ${formatDate(result.date)} wurde storniert.`, error: false };
+      case 'unavailable':
+        revalidatePath('/');
+        return { message: 'Diese Reservierung kann nicht mehr storniert werden.', error: true };
+      case 'unauthorized':
+        return { message: 'Deine Sitzung ist nicht berechtigt. Melde dich erneut an.', error: true };
+    }
+  } catch (error) {
+    console.error('Reservierung konnte nicht storniert werden.', error);
+    return { message: 'Reservierung konnte nicht storniert werden. Prüfe die Verfügbarkeit erneut.', error: true };
   }
 }
 

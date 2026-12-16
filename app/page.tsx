@@ -3,7 +3,7 @@ import { availability, isBookingDate } from '../lib/booking';
 import { identify, sessionCookie, testAccountsEnabled } from '../lib/identity';
 import { localToday, workplace } from '../lib/workplace';
 import { logout } from './actions';
-import { DeskForm, LoginForm } from './forms';
+import { CancellationForm, DeskForm, LoginForm } from './forms';
 
 export default async function Page({ searchParams }: {
   searchParams: Promise<{ date?: string | string[] }>;
@@ -19,8 +19,9 @@ export default async function Page({ searchParams }: {
   }
 
   const site = await workplace();
+  const today = localToday(site.time_zone);
   const requested = (await searchParams).date;
-  const date = isBookingDate(requested) ? requested : localToday(site.time_zone);
+  const date = isBookingDate(requested) ? requested : today;
   const desks = await availability(person, date);
   return (
     <main>
@@ -37,6 +38,7 @@ export default async function Page({ searchParams }: {
       {requested !== undefined && !isBookingDate(requested) &&
         <p role="alert" className="notice error">Ungültiges Datum. Du siehst die Verfügbarkeit für heute.</p>}
       <DeskForm key={date} date={date} desks={desks} />
+      <CancellationForm key={`cancel-${date}`} desks={desks} canCancel={date >= today} />
     </main>
   );
 }

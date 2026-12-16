@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, test } from 'node:test';
-import { availability, reserve } from '../lib/booking.ts';
+import { availability, cancelReservation, reserve } from '../lib/booking.ts';
 import { database } from '../lib/db.ts';
 import { identify, signIn } from '../lib/identity.ts';
 import { localToday } from '../lib/workplace.ts';
@@ -24,10 +24,11 @@ assert.notEqual(anna.id, ben.id);
 
 const date = '2040-03-25';
 const nextDay = '2040-03-26';
+const raceDate = '2040-03-24';
 const db = database();
 after(async () => {
   try {
-    await db.query('DELETE FROM reservations WHERE booking_date = $1', [date]);
+    await db.query('DELETE FROM reservations WHERE booking_date IN ($1, $2)', [date, raceDate]);
   } finally {
     await db.end();
   }
@@ -66,7 +67,50 @@ test('stores one concurrent booking, without exposing identity or affecting anot
   const stored = await db.query('SELECT person_id FROM reservations WHERE booking_date = $1', [date]);
   assert.deepEqual(stored.rows, [{ person_id: results[0].status === 'confirmed' ? anna.id : ben.id }]);
 
-  const desk = (await availability(ben, date)).find(desk => desk.code === 'B-01');
-  assert.deepEqual(desk, { code: 'B-01', location: '1. OG, am Fenster', booked: true });
+  const [owner, other] = results[0].status === 'confirmed' ? [anna, ben] : [ben, anna];
+  assert.ok((await availability(owner, date)).find(desk => desk.code === 'B-01')?.ownReservationId);
+  const desk = (await availability(other, date)).find(desk => desk.code === 'B-01');
+  assert.deepEqual(desk, {
+    code: 'B-01', location: '1. OG, am Fenster', booked: true, ownReservationId: null,
+  });
   assert.equal((await availability(ben, nextDay)).find(desk => desk.code === 'B-01')?.booked, false);
+});
+
+test('cancels only the original reservation, for its owner and through local midnight', async () => {
+  const beforeMidnight = new Date('2040-03-25T21:59:59.999Z');
+  const atMidnight = new Date('2040-03-25T22:00:00Z');
+  assert.equal((await reserve(anna, 'B-02', date)).status, 'confirmed');
+  const { rows: [original] } = await db.query(
+    `SELECT r.id FROM reservations r JOIN desks d ON d.id = r.desk_id
+      WHERE d.code = $1 AND r.booking_date = $2`,
+    ['B-02', date],
+  );
+  assert.equal((await cancelReservation(identify(undefined), original.id, beforeMidnight)).status, 'unauthorized');
+  assert.equal((await cancelReservation(ben, original.id, beforeMidnight)).status, 'unavailable');
+  assert.equal((await cancelReservation(anna, original.id, atMidnight)).status, 'unavailable');
+  assert.deepEqual(await cancelReservation(anna, original.id, beforeMidnight), {
+    status: 'cancelled', code: 'B-02', date,
+  });
+  assert.equal((await availability(ben, date)).find(desk => desk.code === 'B-02')?.booked, false);
+  assert.equal((await cancelReservation(anna, original.id, beforeMidnight)).status, 'unavailable');
+  assert.equal((await reserve(anna, 'B-02', date)).status, 'confirmed');
+  assert.equal((await cancelReservation(anna, original.id, beforeMidnight)).status, 'unavailable');
+  assert.equal((await availability(anna, date)).find(desk => desk.code === 'B-02')?.booked, true);
+});
+
+test('allows exactly one concurrent rebooking after cancellation', async () => {
+  assert.equal((await reserve(anna, 'B-02', raceDate)).status, 'confirmed');
+  const desk = (await availability(anna, raceDate)).find(desk => desk.code === 'B-02');
+  assert.ok(desk?.ownReservationId);
+  const result = await cancelReservation(anna, desk.ownReservationId, new Date('2040-03-24T11:00:00Z'));
+  assert.equal(result.status, 'cancelled');
+  const results = await Promise.all([reserve(anna, 'B-02', raceDate), reserve(ben, 'B-02', raceDate)]);
+  assert.deepEqual(results.map(result => result.status).sort(), ['confirmed', 'conflict']);
+  const { rows } = await db.query(
+    `SELECT r.id FROM reservations r JOIN desks d ON d.id = r.desk_id
+      WHERE d.code = $1 AND r.booking_date = $2`,
+    ['B-02', raceDate],
+  );
+  assert.equal(rows.length, 1);
+  assert.notEqual(rows[0].id, desk.ownReservationId);
 });

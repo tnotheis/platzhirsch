@@ -9,15 +9,16 @@ export function isBookingDate(value: unknown): value is string {
   return Number.isFinite(date.valueOf()) && date.toISOString().slice(0, 10) === value;
 }
 
-type Desk = { code: string; location: string; booked: boolean };
+export type Desk = { code: string; location: string; booked: boolean; ownReservationId: string | null };
 
 export async function availability(person: Person, date: string) {
   if (!person || !isBookingDate(date)) throw new Error('Ungültige Verfügbarkeitsanfrage.');
   const { rows } = await database().query<Desk>(
-    `SELECT d.code, d.location, r.desk_id IS NOT NULL AS booked
+    `SELECT d.code, d.location, r.desk_id IS NOT NULL AS booked,
+            CASE WHEN r.person_id = $3 THEN r.id::text END AS "ownReservationId"
        FROM desks d LEFT JOIN reservations r ON r.desk_id = d.id AND r.booking_date = $2::date
       WHERE d.site_id = $1 ORDER BY d.code`,
-    [siteId, date],
+    [siteId, date, person.id],
   );
   return rows;
 }
@@ -44,4 +45,24 @@ export async function reserve(person: Person | null, code: unknown, date: unknow
   if (!result.known) return { status: 'unknown-desk' } as const;
   if (!result.saved) return { status: 'conflict' } as const;
   return { status: 'confirmed', code, date } as const;
+}
+
+export async function cancelReservation(person: Person | null, id: unknown, now?: Date) {
+  if (!person) return { status: 'unauthorized' } as const;
+  if (typeof id !== 'string' || !/^[1-9][0-9]{0,18}$/.test(id) ||
+      BigInt(id) > 9223372036854775807n) {
+    return { status: 'unavailable' } as const;
+  }
+
+  const { rows: [cancelled] } = await database().query<{ code: string; date: string }>(
+    `DELETE FROM reservations r
+      USING desks d, sites s
+      WHERE r.id = $1 AND r.person_id = $2 AND r.desk_id = d.id
+        AND d.site_id = s.id AND s.id = $3
+        AND r.booking_date >= (COALESCE($4::timestamptz, statement_timestamp()) AT TIME ZONE s.time_zone)::date
+      RETURNING d.code, to_char(r.booking_date, 'YYYY-MM-DD') AS date`,
+    [id, person.id, siteId, now],
+  );
+  if (!cancelled) return { status: 'unavailable' } as const;
+  return { status: 'cancelled', ...cancelled } as const;
 }

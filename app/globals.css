@@ -42,6 +42,7 @@ input[type=radio] { inline-size: 1.15rem; block-size: 1.15rem; margin: 0; accent
 .desk:has(:disabled) { cursor: default; }
 .location, .booked { color: var(--muted); }
 .free { color: var(--accent); font-weight: 700; }
+.cancellations { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: 1.25rem; }
 .notice { padding: .75rem 1rem; border-inline-start: .25rem solid var(--accent); background: #dff3ea; }
 .error { border-color: #9a3e21; background: #fff0e7; color: #752c17; }
 .login { display: grid; max-width: 22rem; gap: .85rem; justify-items: start; }

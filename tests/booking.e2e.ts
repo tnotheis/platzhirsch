@@ -53,19 +53,20 @@ test('confirms one booking and refreshes the other session after a stale selecti
     await secondDesk.check();
 
     await page.getByRole('button', { name: 'Schreibtisch reservieren' }).click();
-    await expect(page.getByRole('status')).toContainText('Tisch B-01 ist für den 02.06.2041 reserviert.');
-    await expect(page.getByRole('radio', { name: /B-01.*Belegt/ })).toBeDisabled();
+    await expect(page.getByRole('status', { name: 'Buchungsrückmeldung' })).toContainText('Tisch B-01 ist für den 02.06.2041 reserviert.');
+    await expect(page.getByRole('radio', { name: /B-01.*Eigene Reservierung/ })).toBeDisabled();
 
     await second.getByRole('button', { name: 'Schreibtisch reservieren' }).click();
-    await expect(second.getByRole('status')).toContainText('Dieser Tisch ist inzwischen vergeben.');
+    await expect(second.getByRole('status', { name: 'Buchungsrückmeldung' })).toContainText('Dieser Tisch ist inzwischen vergeben.');
     await expect(second.getByRole('radio', { name: /B-01.*Belegt/ })).toBeDisabled();
     await expect(second.getByRole('radio', { name: /B-02.*Frei/ })).toBeEnabled();
+    await expect(second.getByRole('button', { name: /stornieren/i })).toHaveCount(0);
   } finally {
     await other.close();
   }
 });
 
-test('books from a narrow viewport using only the keyboard', async ({ page }) => {
+test('books and cancels from a narrow viewport using only the keyboard', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto('/');
   await page.keyboard.press('Tab');
@@ -101,7 +102,18 @@ test('books from a narrow viewport using only the keyboard', async ({ page }) =>
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Schreibtisch reservieren' })).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('status')).toContainText('Tisch B-01');
-  await expect(page.getByRole('status')).toContainText('reserviert.');
+  await expect(page.getByRole('status', { name: 'Buchungsrückmeldung' })).toContainText('Tisch B-01');
+  await expect(page.getByRole('status', { name: 'Buchungsrückmeldung' })).toContainText('reserviert.');
+  const cancel = page.getByRole('button', { name: 'Reservierung für Tisch B-01 stornieren' });
+  await expect(cancel).toBeVisible();
   expect(await page.locator('body').evaluate(body => body.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.keyboard.press('Tab');
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press('Enter');
+  const formattedDate = today.split('-').reverse().join('.');
+  await expect(page.getByRole('status', { name: 'Stornorückmeldung' }))
+    .toContainText(`Die Reservierung für Tisch B-01 am ${formattedDate} wurde storniert.`);
+  await expect(page).toHaveURL(new RegExp(`date=${today}$`));
+  await expect(page.getByRole('radio', { name: /B-01.*Frei/ })).toBeEnabled();
+  await expect(cancel).toHaveCount(0);
 });
