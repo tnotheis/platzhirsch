@@ -1,32 +1,19 @@
 schema: spec-driven
 
-# Project context (optional)
-# Add only constraints that should guide OpenSpec artifacts and workflows.
-# Include constraints an agent cannot infer by reading the code.
-# Keep general project documentation and discoverable codebase facts out.
-# Example:
-#   context: |
-#     Designs and tasks must cover Windows, macOS, and Linux
-#     Write all artifacts in Spanish
+context: |
+  Die interne Webanwendung reserviert konkrete Schreibtische für ganze Kalendertage am Standort. Sie dient nicht der Anwesenheitskontrolle.
+  Betreibe Next.js (App Router), React und TypeScript im Strict-Modus als gemeinsam deployte Webanwendung mit PostgreSQL, ohne separat deploytes API-Projekt.
+  Trenne Arbeitsplatzbestand, Buchungslogik und Identität fachlich. Halte Buchungsregeln serverseitig und unabhängig von UI und Anmeldeverfahren.
+  Sichere höchstens eine aktive Buchung je Schreibtisch und lokalem Buchungsdatum in PostgreSQL ab. Die Verfügbarkeitsanzeige ist keine Buchungszusage.
+  Verwende Testkonten ausschließlich in Entwicklungs- und Testumgebungen. Prüfe Buchungsberechtigungen serverseitig und zeige bei der allgemeinen Verfügbarkeit keine Namen.
+  Gestalte den Buchungsablauf mobil und per Tastatur bedienbar.
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always state what is out of scope
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
-
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+rules:
+  proposal:
+    - Schneide Changes klein und überprüfbar zu und benenne ausdrücklich, was nicht dazugehört.
+  specs:
+    - Beschreibe für Änderungen am Buchungsablauf neben dem Erfolgsfall die jeweils betroffenen Konflikt- und Berechtigungsfälle.
+  tasks:
+    - Plane Datenbankänderungen als versionierte Migrationen sowie Typprüfung, Lint und Tests in CI ein.
+    - Prüfe bei Änderungen an der Buchungsvergabe konkurrierende Buchungen gegen PostgreSQL. Genau eine Buchung desselben Tisches und Datums darf erfolgreich sein.
+    - Decke den Kernablauf von der Tischauswahl bis zur Bestätigung mit einem Browsertest ab.
