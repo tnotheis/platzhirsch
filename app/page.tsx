@@ -3,7 +3,7 @@ import { availability, isBookingDate } from '../lib/booking';
 import { identify, sessionCookie, testAccountsEnabled } from '../lib/identity';
 import { localToday, workplace } from '../lib/workplace';
 import { logout } from './actions';
-import { CancellationForm, DeskForm, LoginForm } from './forms';
+import { DeskList, LoginForm } from './forms';
 
 export default async function Page({ searchParams }: {
   searchParams: Promise<{ date?: string | string[] }>;
@@ -37,8 +37,7 @@ export default async function Page({ searchParams }: {
       </form>
       {requested !== undefined && !isBookingDate(requested) &&
         <p role="alert" className="notice error">Ungültiges Datum. Du siehst die Verfügbarkeit für heute.</p>}
-      <DeskForm key={date} date={date} desks={desks} />
-      <CancellationForm key={`cancel-${date}`} desks={desks} canCancel={date >= today} />
+      <DeskList key={date} date={date} desks={desks} canCancel={date >= today} />
     </main>
   );
 }

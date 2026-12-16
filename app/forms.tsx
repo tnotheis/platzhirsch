@@ -1,12 +1,12 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useId, useState } from 'react';
 import type { Desk } from '../lib/booking';
-import { book, cancelBooking, login, type Feedback } from './actions';
+import { changeReservation, login, type Feedback } from './actions';
 
-function Message({ feedback, label }: { feedback: Feedback; label?: string }) {
+function Message({ feedback }: { feedback: Feedback }) {
   return (
-    <div role="status" aria-label={label} aria-atomic="true">
+    <div role="status" aria-atomic="true">
       {feedback && <p className={feedback.error ? 'notice error' : 'notice'}>{feedback.message}</p>}
     </div>
   );
@@ -24,50 +24,68 @@ export function LoginForm() {
   );
 }
 
-export function DeskForm({ date, desks }: {
-  date: string;
-  desks: Desk[];
-}) {
-  const [feedback, action, pending] = useActionState(book, null);
-  const hasFreeDesk = desks.some(desk => !desk.booked);
+export function DeskList({ date, desks, canCancel }: { date: string; desks: Desk[]; canCancel: boolean }) {
   return (
-    <form action={action} className="booking">
-      <input type="hidden" name="date" value={date} />
-      <Message feedback={feedback} label="Buchungsrückmeldung" />
-      <fieldset disabled={pending}>
-        <legend>Schreibtisch wählen</legend>
+    <>
+      <ul className="desks" aria-label="Schreibtische">
         {desks.map(desk => (
-          <label className="desk" key={desk.code}>
-            <input type="radio" name="desk" value={desk.code} disabled={desk.booked} required />
-            <strong>{desk.code}</strong>
-            <span className="location">{desk.location}</span>
-            <span className={desk.booked ? 'booked' : 'free'}>{desk.ownReservationId ? 'Eigene Reservierung' : desk.booked ? 'Belegt' : 'Frei'}</span>
-          </label>
+          <li key={desk.code} aria-label={desk.code}>
+            <DeskRow date={date} desk={desk} canCancel={canCancel} />
+          </li>
         ))}
-      </fieldset>
-      {!hasFreeDesk && <p>Für dieses Datum ist kein Tisch frei. Wähle ein anderes Datum.</p>}
-      <button disabled={pending || !hasFreeDesk}>{pending ? 'Wird reserviert …' : 'Schreibtisch reservieren'}</button>
+      </ul>
+      {desks.every(desk => desk.booked) && <p>Für dieses Datum ist kein Tisch frei. Wähle ein anderes Datum.</p>}
+    </>
+  );
+}
+
+function DeskRow({ date, desk, canCancel }: { date: string; desk: Desk; canCancel: boolean }) {
+  const [feedback, action, pending] = useActionState(changeReservation, null);
+  const ownBooking = desk.ownReservationId !== null;
+  const actionLabel = ownBooking ? 'Stornieren' : 'Reservieren';
+
+  return (
+    <form action={action} className="desk">
+      <input type="hidden" name="date" value={date} />
+      <input type="hidden" name="desk" value={desk.code} />
+      {desk.ownReservationId && canCancel &&
+        <input type="hidden" name="reservation" value={desk.ownReservationId} />}
+      <strong>{desk.code}</strong>
+      <span className="location">{desk.location}</span>
+      <span className={desk.booked ? 'booked' : 'free'}>
+        {ownBooking ? 'Eigene Reservierung' : desk.booked ? 'Belegt' : 'Frei'}
+      </span>
+      <div className="desk-action">
+        {desk.booked && !ownBooking ? <OccupiedDeskButton code={desk.code} /> :
+          (!ownBooking || canCancel) && (
+            <button type="submit" className={ownBooking ? 'secondary' : undefined}
+              aria-label={`${actionLabel}: Tisch ${desk.code}`} disabled={pending}>
+              {actionLabel}
+            </button>
+          )}
+      </div>
+      <Message feedback={feedback} />
     </form>
   );
 }
 
-export function CancellationForm({ desks, canCancel }: { desks: Desk[]; canCancel: boolean }) {
-  const [feedback, action, pending] = useActionState(cancelBooking, null);
-  const ownDesks = canCancel ? desks.filter(desk => desk.ownReservationId) : [];
+function OccupiedDeskButton({ code }: { code: string }) {
+  const tooltipId = useId();
+  const [dismissed, setDismissed] = useState(false);
+
   return (
-    <form action={action}>
-      <Message feedback={feedback} label="Stornorückmeldung" />
-      {ownDesks.length > 0 && (
-        <fieldset className="cancellations" disabled={pending}>
-          <legend>Eigene Reservierungen stornieren</legend>
-          {ownDesks.map(desk => (
-            <button className="secondary" key={desk.ownReservationId} name="reservation"
-              value={desk.ownReservationId ?? undefined}>
-              Reservierung für Tisch {desk.code} stornieren
-            </button>
-          ))}
-        </fieldset>
-      )}
-    </form>
+    <div className="tooltip-anchor" onMouseEnter={() => setDismissed(false)}>
+      <button type="button" className="secondary" aria-disabled="true"
+        aria-label={`Reservieren: Tisch ${code}`} aria-describedby={tooltipId}
+        onFocus={() => setDismissed(false)}
+        onKeyDown={event => {
+          if (event.key === 'Escape') setDismissed(true);
+        }}>
+        Reservieren
+      </button>
+      <span id={tooltipId} role="tooltip" className="desk-tooltip" hidden={dismissed}>
+        Dieser Platz ist bereits reserviert.
+      </span>
+    </div>
   );
 }

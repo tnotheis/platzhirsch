@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { database } from '../lib/db';
 import { localToday, workplace } from '../lib/workplace';
 
@@ -41,26 +41,54 @@ async function chooseDate(page: Page, date: string) {
   await expect(page).toHaveURL(new RegExp(`date=${date}$`));
 }
 
-test('confirms one booking and refreshes the other session after a stale selection', async ({ browser, page }) => {
+async function tabTo(page: Page, target: Locator) {
+  for (let i = 0; i < 10 && !(await target.evaluate(element => element.matches(':focus'))); i++) {
+    await page.keyboard.press('Tab');
+  }
+  await expect(target).toBeFocused();
+}
+
+function deskRow(page: Page, code: string) {
+  return page.getByRole('listitem', { name: code, exact: true });
+}
+
+test('rejects a stale booking and explains the disabled row action in the other session', async ({ browser, page }) => {
   const other = await browser.newContext();
   try {
     const second = await other.newPage();
     await Promise.all([logIn(page, 'anna'), logIn(second, 'ben')]);
     await Promise.all([chooseDate(page, conflictDate), chooseDate(second, conflictDate)]);
-    const firstDesk = page.getByRole('radio', { name: /B-01/ });
-    const secondDesk = second.getByRole('radio', { name: /B-01/ });
-    await firstDesk.check();
-    await secondDesk.check();
+    const firstDesk = deskRow(page, 'B-01');
+    const secondDesk = deskRow(second, 'B-01');
+    const secondReserve = secondDesk.getByRole('button', { name: /Reservieren/ });
+    await expect(secondReserve).toBeEnabled();
 
-    await page.getByRole('button', { name: 'Schreibtisch reservieren' }).click();
-    await expect(page.getByRole('status', { name: 'Buchungsrückmeldung' })).toContainText('Tisch B-01 ist für den 02.06.2041 reserviert.');
-    await expect(page.getByRole('radio', { name: /B-01.*Eigene Reservierung/ })).toBeDisabled();
+    await firstDesk.getByRole('button', { name: /Reservieren/ }).click();
+    await expect(firstDesk.getByRole('status')).toContainText('Tisch B-01 ist für den 02.06.2041 reserviert.');
+    await expect(firstDesk.getByRole('button', { name: /Stornieren/ })).toBeVisible();
 
-    await second.getByRole('button', { name: 'Schreibtisch reservieren' }).click();
-    await expect(second.getByRole('status', { name: 'Buchungsrückmeldung' })).toContainText('Dieser Tisch ist inzwischen vergeben.');
-    await expect(second.getByRole('radio', { name: /B-01.*Belegt/ })).toBeDisabled();
-    await expect(second.getByRole('radio', { name: /B-02.*Frei/ })).toBeEnabled();
-    await expect(second.getByRole('button', { name: /stornieren/i })).toHaveCount(0);
+    await secondReserve.click();
+    await expect(secondDesk.getByRole('status')).toContainText('Dieser Tisch ist inzwischen vergeben.');
+    await expect(secondReserve).toBeVisible();
+    await expect(secondReserve).toBeDisabled();
+    await expect(deskRow(second, 'B-02').getByRole('button', { name: /Reservieren/ })).toBeEnabled();
+    await expect(secondDesk.getByRole('button', { name: /Stornieren/ })).toHaveCount(0);
+
+    const tooltip = secondDesk.getByRole('tooltip');
+    await secondReserve.hover();
+    await expect(tooltip).toBeVisible();
+    await expect(tooltip).toHaveText('Dieser Platz ist bereits reserviert.');
+    await second.getByRole('heading', { level: 1 }).hover();
+    await expect(tooltip).toBeHidden();
+
+    await second.reload();
+    await tabTo(second, secondReserve);
+    await expect(tooltip).toBeVisible();
+    await expect(secondReserve).toHaveAccessibleDescription('Dieser Platz ist bereits reserviert.');
+    await second.keyboard.press('Enter');
+    await expect(secondDesk.getByRole('status')).toBeEmpty();
+    await second.keyboard.press('Escape');
+    await expect(tooltip).toBeHidden();
   } finally {
     await other.close();
   }
@@ -85,35 +113,26 @@ test('books and cancels from a narrow viewport using only the keyboard', async (
   await page.keyboard.press('Tab');
   await expect(page.getByLabel('Bürotag')).toBeFocused();
   const show = page.getByRole('button', { name: 'Verfügbarkeit anzeigen' });
-  for (let i = 0; i < 6 && !(await show.evaluate(button => button.matches(':focus'))); i++) {
-    await page.keyboard.press('Tab');
-  }
-  await expect(show).toBeFocused();
+  await tabTo(page, show);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp(`date=${today}$`));
   await page.reload();
-  const desk = page.getByRole('radio', { name: /B-01/ });
-  for (let i = 0; i < 10 && !(await desk.evaluate(input => input.matches(':focus'))); i++) {
-    await page.keyboard.press('Tab');
-  }
-  await expect(desk).toBeFocused();
-  await page.keyboard.press('Space');
-  await expect(desk).toBeChecked();
-  await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: 'Schreibtisch reservieren' })).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('status', { name: 'Buchungsrückmeldung' })).toContainText('Tisch B-01');
-  await expect(page.getByRole('status', { name: 'Buchungsrückmeldung' })).toContainText('reserviert.');
-  const cancel = page.getByRole('button', { name: 'Reservierung für Tisch B-01 stornieren' });
-  await expect(cancel).toBeVisible();
-  expect(await page.locator('body').evaluate(body => body.scrollWidth)).toBeLessThanOrEqual(360);
-  await page.keyboard.press('Tab');
-  await expect(cancel).toBeFocused();
+
+  const desk = deskRow(page, 'B-01');
+  const reserve = desk.getByRole('button', { name: /Reservieren/ });
+  await tabTo(page, reserve);
   await page.keyboard.press('Enter');
   const formattedDate = today.split('-').reverse().join('.');
-  await expect(page.getByRole('status', { name: 'Stornorückmeldung' }))
+  await expect(desk.getByRole('status')).toContainText(`Tisch B-01 ist für den ${formattedDate} reserviert.`);
+
+  const cancel = desk.getByRole('button', { name: /Stornieren/ });
+  await expect(cancel).toBeVisible();
+  expect(await page.locator('body').evaluate(body => body.scrollWidth)).toBeLessThanOrEqual(360);
+  await tabTo(page, cancel);
+  await page.keyboard.press('Enter');
+  await expect(desk.getByRole('status'))
     .toContainText(`Die Reservierung für Tisch B-01 am ${formattedDate} wurde storniert.`);
   await expect(page).toHaveURL(new RegExp(`date=${today}$`));
-  await expect(page.getByRole('radio', { name: /B-01.*Frei/ })).toBeEnabled();
+  await expect(reserve).toBeEnabled();
   await expect(cancel).toHaveCount(0);
 });

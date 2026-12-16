@@ -22,7 +22,11 @@ export async function logout() {
   redirect('/');
 }
 
-export async function book(_: Feedback, data: FormData): Promise<Feedback> {
+export async function changeReservation(_: Feedback, data: FormData): Promise<Feedback> {
+  return data.has('reservation') ? cancelBooking(data) : book(data);
+}
+
+async function book(data: FormData): Promise<Feedback> {
   const person = identify((await cookies()).get(sessionCookie)?.value);
   try {
     const result = await reserve(person, data.get('desk'), data.get('date'));
@@ -46,7 +50,7 @@ export async function book(_: Feedback, data: FormData): Promise<Feedback> {
   }
 }
 
-export async function cancelBooking(_: Feedback, data: FormData): Promise<Feedback> {
+async function cancelBooking(data: FormData): Promise<Feedback> {
   const person = identify((await cookies()).get(sessionCookie)?.value);
   try {
     const result = await cancelReservation(person, data.get('reservation'));
