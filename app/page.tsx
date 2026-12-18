@@ -1,9 +1,26 @@
 import { cookies } from 'next/headers';
+import Image from 'next/image';
 import { availability, isBookingDate } from '../lib/booking';
 import { identify, sessionCookie, testAccountsEnabled } from '../lib/identity';
 import { localToday, workplace } from '../lib/workplace';
 import { logout } from './actions';
 import { DeskList, LoginForm } from './forms';
+
+function PageHeader({ siteName }: { siteName?: string }) {
+  return (
+    <header className="page-header">
+      <div className="brand">
+        <Image src="/platzhirsch.svg" alt="" width={40} height={40} />
+        <div>
+          <div className="brand-name">Platzhirsch</div>
+          {siteName !== undefined && <div className="brand-site">{siteName}</div>}
+        </div>
+      </div>
+      {siteName !== undefined &&
+        <form action={logout}><button className="secondary">Abmelden</button></form>}
+    </header>
+  );
+}
 
 export default async function Page({ searchParams }: {
   searchParams: Promise<{ date?: string | string[] }>;
@@ -12,6 +29,7 @@ export default async function Page({ searchParams }: {
   if (!person) {
     return (
       <main>
+        <PageHeader />
         <h1>Schreibtisch buchen</h1>
         {testAccountsEnabled() ? <LoginForm /> : <p>Die Buchung ist noch nicht freigeschaltet.</p>}
       </main>
@@ -25,10 +43,7 @@ export default async function Page({ searchParams }: {
   const desks = await availability(person, date);
   return (
     <main>
-      <header>
-        <p>{site.name}</p>
-        <form action={logout}><button className="secondary">Abmelden</button></form>
-      </header>
+      <PageHeader siteName={site.name} />
       <h1>Schreibtisch buchen</h1>
       <form method="get" className="date-filter">
         <label htmlFor="date">Bürotag</label>
