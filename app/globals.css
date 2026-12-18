@@ -11,8 +11,18 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.5 system-ui, sans-serif; }
 main { max-width: 46rem; margin-inline: auto; padding: clamp(1.25rem, 5vw, 3rem); }
-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--line); }
-header p { font-weight: 650; }
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem 1rem;
+  padding-bottom: .85rem;
+  border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: .65rem; }
+.brand-name { font-size: 1.25rem; font-weight: 750; line-height: 1.2; letter-spacing: -.025em; }
+.brand-site { color: var(--muted); font-size: .875rem; }
 h1 { font-size: clamp(2rem, 6vw, 3.5rem); line-height: 1.06; letter-spacing: -.05em; margin: 1.8rem 0 1.5rem; }
 form { min-width: 0; }
 button, input { font: inherit; }
